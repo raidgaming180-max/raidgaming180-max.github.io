@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<title>حارس السما</title>
+<meta name="claude:search" content="لعبة طيارات 3D بالعربي وقت الغروب. تسحب طيارتك والكاميرا تلحقها، وتضرب طيارات العدو وتجمع النقاط. خامات معدنية وجزيئات وتوهج.">
+<style>
+:root{color-scheme:light;--bg:#2a1a33;--ink:#fff1dc;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#1b1024}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#1b1024}
+*{box-sizing:inherit;margin:0}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;padding:10px 14px;font-weight:700}
+#wrap{position:relative;flex:1;min-height:0}
+canvas{position:absolute;inset:0;display:block;touch-action:none}
+#menu{position:absolute;inset:0;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;text-align:center;padding:20px;background:#2a1a3380}
+h1{font-size:2.6rem}
+button{font:700 1.2rem system-ui,sans-serif;background:#ffb347;color:#2a1a33;border:0;border-radius:10px;padding:12px 36px}
+</style>
+</head>
+<body>
+<header><span>النقاط: <b id="s">0</b></span><span id="h">♥♥♥</span><span>الأعلى: <b id="b">0</b></span></header>
+<div id="wrap"><div id="menu"><h1 id="t">حارس السما</h1><p id="m">اسحب بصبعك أو استعمل الأسهم. الضرب أوتوماتيك.</p><button id="go">ابدأ اللعب</button></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+const $=id=>document.getElementById(id),T=THREE,R=Math.random,wrap=$('wrap');
+const ren=new T.WebGLRenderer({antialias:true});ren.setPixelRatio(Math.min(devicePixelRatio,1.5));
+ren.toneMapping=T.ACESFilmicToneMapping;ren.toneMappingExposure=.8;wrap.prepend(ren.domElement);
+const scene=new T.Scene();scene.fog=new T.Fog(new T.Color(.55,.2,.1),90,320);
+const cam=new T.PerspectiveCamera(65,1,.1,900),sunDir=new T.Vector3(-.35,.16,-1).normalize();
+/* golden hour sky */
+const sky=new T.Mesh(new T.SphereGeometry(500,32,16),new T.ShaderMaterial({side:T.BackSide,fog:false,uniforms:{sun:{value:sunDir}},
+vertexShader:'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:'uniform vec3 sun;varying vec3 d;void main(){float h=max(d.y,0.);vec3 c=mix(vec3(.9,.32,.08),vec3(.25,.1,.22),smoothstep(0.,.25,h));c=mix(c,vec3(.03,.06,.2),smoothstep(.2,.8,h));float s=max(dot(normalize(d),sun),0.);c+=vec3(1.,.55,.15)*pow(s,24.)*.2+vec3(.6,.4,.15)*smoothstep(.9990,.9995,s);gl_FragColor=vec4(c,1.);}'}));
+const envScene=new T.Scene();envScene.add(sky.clone());
+const pm=new T.PMREMGenerator(ren);scene.environment=pm.fromScene(envScene,0,.1,1000).texture;scene.add(sky);
+const light=new T.DirectionalLight(0xffa550,1.3);light.position.copy(sunDir);scene.add(light,new T.HemisphereLight(0x6070c0,0x40180c,.7));
+/* PBR materials */
+const mat=(color,metalness,roughness)=>new T.MeshStandardMaterial({color,metalness,roughness});
+const red=mat(0xb01820,.65,.28),steel=mat(0x9aa0aa,1,.22),dark=mat(0x20222e,.8,.35),rock=mat(0x3a2418,0,.95),
+glass=mat(0x183050,1,.05),sea=mat(0x061822,.1,.7);sea.envMapIntensity=.3;
+function part(g,geo,m,x,y,z,sx=1,sy=1,sz=1){const o=new T.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);g.add(o);return o}
+const ball=new T.SphereGeometry(1,20,14),box=new T.BoxGeometry(1,1,1);
+function plane(body){const g=new T.Group();
+part(g,ball,body,0,0,0,.5,.5,2.2);part(g,ball,glass,0,.38,-.5,.28,.28,.7);
+part(g,box,body,0,0,.1,5,.1,.9);part(g,box,steel,0,0,-.33,5,.12,.1);
+part(g,box,body,0,.05,1.8,2,.08,.5);part(g,box,body,0,.55,1.85,.08,.9,.55);
+part(g,ball,steel,0,0,-2.15,.22,.22,.3);g.prop=part(g,box,dark,0,0,-2.4,2,.12,.05);return g}
+const me=plane(red);scene.add(me);
+const water=new T.Mesh(new T.PlaneGeometry(1200,1200),sea);water.rotation.x=-Math.PI/2;water.position.y=-16;scene.add(water);
+/* procedural terrain */
+const seed=R()*1000,L=150,land=new T.MeshStandardMaterial({vertexColors:true,roughness:.95,flatShading:true,envMapIntensity:.25});
+const hash=(x,z)=>{const s=Math.sin(x*127.1+z*311.7+seed)*43758.5453;return s-Math.floor(s)};
+function noise(x,z){const i=Math.floor(x),j=Math.floor(z),a=x-i,b=z-j,u=a*a*(3-2*a),v=b*b*(3-2*b),m=T.MathUtils.lerp;return m(m(hash(i,j),hash(i+1,j),u),m(hash(i,j+1),hash(i+1,j+1),u),v)}
+function build(c){const p=c.geometry.attributes.position,cl=c.geometry.attributes.color,k=new T.Color();
+for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i)-c.n*L,n=noise(x/45,z/45)*.65+noise(x/17,z/17)*.25+noise(x/7,z/7)*.1,side=T.MathUtils.smoothstep(Math.abs(x),14,70),h=-21+n*n*(12+side*42);
+p.setY(i,h);k.setHex(h<-14.5?0x8a6a3c:h<-7?0x2c3a14:h<6?0x3a2418:0xc8b8b0);cl.setXYZ(i,k.r,k.g,k.b)}
+p.needsUpdate=cl.needsUpdate=true;c.geometry.computeBoundingSphere()}
+const chunks=[0,1,2].map(n=>{const g=new T.PlaneGeometry(420,L,70,25);g.rotateX(-Math.PI/2);g.setAttribute('color',new T.BufferAttribute(new Float32Array(g.attributes.position.count*3),3));const c=new T.Mesh(g,land);c.n=n;c.position.z=-n*L;build(c);scene.add(c);return c});
+/* particle system */
+const N=900,pos=new Float32Array(N*3).fill(9999),col=new Float32Array(N*3),parts=Array.from({length:N},()=>({l:0,v:new T.Vector3(),c:new T.Color()}));
+const pg=new T.BufferGeometry();pg.setAttribute('position',new T.BufferAttribute(pos,3));pg.setAttribute('color',new T.BufferAttribute(col,3));
+const dot=document.createElement('canvas');dot.width=dot.height=64;const d=dot.getContext('2d'),gr=d.createRadialGradient(32,32,0,32,32,32);
+gr.addColorStop(0,'#fff');gr.addColorStop(1,'#0000');d.fillStyle=gr;d.fillRect(0,0,64,64);
+const pts=new T.Points(pg,new T.PointsMaterial({size:1.1,map:new T.CanvasTexture(dot),vertexColors:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));pts.frustumCulled=false;scene.add(pts);
+let pi=0;function emit(p,n,hex,spread,vz,life){while(n--){const i=pi++%N,q=parts[i];pos.set([p.x,p.y,p.z],i*3);q.v.set(R()-.5,R()-.5,R()-.5).multiplyScalar(spread);q.v.z+=vz;q.c.setHex(hex);q.l=q.m=life*(.5+R())}}
+/* post processing */
+const comp=new T.EffectComposer(ren);comp.addPass(new T.RenderPass(scene,cam));
+const bloom=new T.UnrealBloomPass(new T.Vector2(256,256),.25,.3,.92);comp.addPass(bloom);
+comp.addPass(new T.ShaderPass({uniforms:{tDiffuse:{value:null},hit:{value:0}},
+vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:'uniform sampler2D tDiffuse;uniform float hit;varying vec2 u;void main(){vec2 q=u-.5;vec2 o=q*dot(q,q)*(.012+hit*.06);vec3 c=vec3(texture2D(tDiffuse,u+o).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,u-o).b);c=pow(c,vec3(1./1.7));c*=1.-dot(q,q)*.8;c=mix(c,vec3(.8,.05,.05),hit*dot(q,q)*2.);gl_FragColor=vec4(c,1.);}'}));
+const hit=comp.passes[2].uniforms.hit;
+function size(){const w=wrap.clientWidth,h=wrap.clientHeight;ren.setSize(w,h);comp.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix()}
+onresize=size;size();
+/* game */
+let shots=[],foes=[],score=0,lives=3,cool=0,safe=0,time=0,on=false,best=0,drag=null,keys={};
+const to=new T.Vector2(),shotGeo=new T.BoxGeometry(.12,.12,2),shotMat=new T.MeshBasicMaterial({color:new T.Color(4,2.4,.6)});
+try{best=+localStorage.getItem('best')||0}catch(e){}$('b').textContent=best;
+function hud(){$('s').textContent=score;$('h').textContent='♥'.repeat(Math.max(lives,0))}
+function clear(a){a.forEach(o=>scene.remove(o));a.length=0}
+$('go').onclick=()=>{clear(shots);clear(foes);score=cool=safe=time=0;lives=3;to.set(0,0);keys={};me.position.set(0,0,0);me.visible=on=true;hud();$('menu').style.display='none'};
+function step(k){time+=k;cool-=k;safe-=k;
+const kx=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0),ky=(keys.ArrowUp?1:0)-(keys.ArrowDown?1:0);
+to.x=T.MathUtils.clamp(to.x+kx*.4*k,-14,14);to.y=T.MathUtils.clamp(to.y+ky*.35*k,-9,10);
+const dx=to.x-me.position.x,dy=to.y-me.position.y;me.position.x+=dx*.14*k;me.position.y+=dy*.14*k;
+me.rotation.set(dy*.08,-dx*.03,-dx*.18);me.visible=safe<=0||Math.floor(safe/6)%2==0;
+if(cool<=0){cool=9;for(const s of[-1.6,1.6]){const o=part(scene,shotGeo,shotMat,me.position.x+s,me.position.y,me.position.z-1);shots.push(o)}}
+if(R()<Math.min(.018+time/150000,.05)*k){const big=R()<.15,f=plane(big?dark:steel);f.rotation.y=Math.PI;f.scale.setScalar(big?1.8:1);f.position.set(R()*26-13,R()*16-7,-220);f.hp=big?5:1;f.v=(big?1:1.5)+Math.min(time/4000,1.5);scene.add(f);foes.push(f)}
+shots.forEach(s=>s.position.z-=5*k);
+foes.forEach(f=>{const a=f.position,z0=a.z;a.z+=f.v*k;f.prop.rotation.z+=k;const r=2.3*f.scale.x;
+shots.forEach(s=>{const b=s.position;if(f.hp>0&&!s.dead&&Math.abs(a.x-b.x)<r&&Math.abs(a.y-b.y)<r*.7&&b.z<a.z+3&&b.z>z0-8){s.dead=1;f.hp--;emit(b,6,0xffcc66,.4,0,15);if(!f.hp){score+=f.scale.x>1?50:10;emit(a,90,0xff7722,1,.3,35);hud()}}});
+if(f.hp>0&&safe<=0&&Math.abs(a.z-me.position.z)<2.5&&Math.hypot(a.x-me.position.x,a.y-me.position.y)<r+1){f.hp=0;lives--;safe=90;hit.value=1;emit(me.position,120,0xff4411,1,0,40);hud()}});
+shots=shots.filter(s=>{const ok=!s.dead&&s.position.z>-200;if(!ok)scene.remove(s);return ok});
+foes=foes.filter(f=>{const ok=f.hp>0&&f.position.z<15;if(!ok)scene.remove(f);return ok});
+if(lives<=0){on=false;me.visible=false;if(score>best){best=score;try{localStorage.setItem('best',best)}catch(e){}}$('b').textContent=best;$('t').textContent='طيارتك وقعت';$('m').textContent='نقاطك: '+score;$('go').textContent='العب تاني';$('menu').style.display='flex'}}
+const want=new T.Vector3(),tail=new T.Vector3();let last=0;
+function loop(now){const k=Math.min((now-last)/16.7||1,3);last=now;
+if(on){step(k);me.updateMatrixWorld();emit(me.localToWorld(tail.set(0,0,2.3)),1,0x552a14,.08,.45,10)}
+me.prop.rotation.z+=.9*k;
+chunks.forEach(c=>{c.position.z+=.8*k;if(c.position.z>L){c.position.z-=3*L;c.n+=3;build(c)}});
+parts.forEach((q,i)=>{if(q.l<=0)return;q.l-=k;const j=i*3,f=Math.max(q.l/q.m,0);pos[j]+=q.v.x*k;pos[j+1]+=q.v.y*k;pos[j+2]+=q.v.z*k;col.set([q.c.r*f,q.c.g*f,q.c.b*f],j);if(q.l<=0)pos[j+1]=9999});
+pg.attributes.position.needsUpdate=pg.attributes.color.needsUpdate=true;
+/* chase camera */
+const m=me.position;cam.position.lerp(want.set(m.x*.8,m.y*.8+3.5,cam.aspect<1?14:10),1-Math.pow(.9,k));
+cam.lookAt(m.x*.85,m.y*.9,-12);cam.rotateZ(me.rotation.z*.15);
+hit.value*=Math.pow(.92,k);comp.render();requestAnimationFrame(loop)}
+let px,py;const c=ren.domElement;
+c.onpointerdown=e=>{drag=1;px=e.clientX;py=e.clientY;c.setPointerCapture(e.pointerId)};
+c.onpointermove=e=>{if(!drag||!on)return;to.x=T.MathUtils.clamp(to.x+(e.clientX-px)*.08,-14,14);to.y=T.MathUtils.clamp(to.y-(e.clientY-py)*.06,-9,10);px=e.clientX;py=e.clientY};
+c.onpointerup=c.onpointercancel=()=>drag=null;
+onkeydown=e=>{if(e.key.startsWith('Arrow')){keys[e.key]=1;e.preventDefault()}};onkeyup=e=>delete keys[e.key];
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
